@@ -157,8 +157,23 @@ internal sealed class MotionInterop : IMotionInterop, IAsyncDisposable
             {
                 var options = _options.Value;
                 var module = await _js.InvokeAsync<IJSObjectReference>("import", cancellationToken, options.ModulePath);
-                await module.InvokeVoidAsync("configure", cancellationToken, new { respectReducedMotion = options.RespectReducedMotion });
-                _module = module;
+                try
+                {
+                    await module.InvokeVoidAsync("configure", cancellationToken, new { respectReducedMotion = options.RespectReducedMotion });
+                    _module = module;
+                }
+                catch
+                {
+                    try
+                    {
+                        await module.DisposeAsync();
+                    }
+                    catch (JSDisconnectedException)
+                    {
+                        // The circuit is gone, so the module is gone with it.
+                    }
+                    throw;
+                }
             }
 
             return _module;

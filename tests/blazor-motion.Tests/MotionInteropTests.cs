@@ -142,6 +142,34 @@ public class MotionInteropTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => sut.AnimateAsync(_target, Animation()).AsTask());
     }
 
+    [Fact]
+    public async Task AnimateAsync_ConfigureThrows_ExceptionPropagatesAndModuleDisposed()
+    {
+        var js = new FakeJSRuntime();
+        js.Module.Results["configure"] = _ => throw new InvalidOperationException("Configure failed");
+        var sut = CreateSut(js);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.AnimateAsync(_target, Animation()).AsTask());
+
+        Assert.True(js.Module.IsDisposed);
+    }
+
+    [Fact]
+    public async Task AnimateAsync_ConfigureThrowsThenSucceeds_ImportsAgainAndSucceeds()
+    {
+        var js = new FakeJSRuntime();
+        var failingModule = new FakeJSObjectReference();
+        failingModule.Results["configure"] = _ => throw new InvalidOperationException("Configure failed");
+        js.ModuleQueue.Enqueue(failingModule);
+        js.ModuleQueue.Enqueue(new FakeJSObjectReference());
+        var sut = CreateSut(js);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.AnimateAsync(_target, Animation()).AsTask());
+        await sut.AnimateAsync(_target, Animation());
+
+        Assert.Equal(2, CallsTo(js.Calls).Count(c => c.Identifier == "import"));
+    }
+
     private static MotionInterop CreateSut(FakeJSRuntime js, MotionOptions? options = null) =>
         new(js, Options.Create(options ?? new MotionOptions()));
 

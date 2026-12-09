@@ -25,6 +25,9 @@ public sealed class FakeJSRuntime : IJSRuntime
     /// <summary>The module handed out for every <c>import</c> call.</summary>
     public FakeJSObjectReference Module { get; } = new();
 
+    /// <summary>Queue of modules to hand out for <c>import</c> calls.</summary>
+    public Queue<FakeJSObjectReference> ModuleQueue { get; } = new();
+
     /// <inheritdoc />
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
         InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -51,7 +54,7 @@ public sealed class FakeJSRuntime : IJSRuntime
             return result(args);
         }
 
-        return identifier == "import" ? Module : null;
+        return identifier == "import" ? (ModuleQueue.Count > 0 ? ModuleQueue.Dequeue() : Module) : null;
     }
 }
 
