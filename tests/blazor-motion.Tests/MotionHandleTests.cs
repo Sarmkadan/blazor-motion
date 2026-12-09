@@ -178,6 +178,30 @@ public class MotionHandleTests
         Assert.Single(IdsOf(module, "cancel"));
     }
 
+    [Fact]
+    public async Task Finished_CallUsesInfiniteTimeout()
+    {
+        var module = new FakeJSObjectReference();
+        var handle = new MotionHandle(module, [1]);
+
+        await handle.Finished;
+
+        var finishedCall = module.Calls.First(c => c.Identifier == "finished");
+        Assert.False(finishedCall.CancellationToken.CanBeCanceled);
+    }
+
+    [Fact]
+    public async Task Finished_StaysPending_WithPendingGate()
+    {
+        var module = new FakeJSObjectReference();
+        var gate = module.GateFinished(1);
+        var handle = new MotionHandle(module, [1]);
+
+        await gate.Reached;
+
+        Assert.False(handle.Finished.IsCompleted);
+    }
+
     /// <summary>The first argument of every call to <paramref name="identifier"/>, in call order.</summary>
     private static List<int> IdsOf(FakeJSObjectReference module, string identifier) =>
         module.Calls.Where(c => c.Identifier == identifier).Select(c => (int)c.Args![0]!).ToList();

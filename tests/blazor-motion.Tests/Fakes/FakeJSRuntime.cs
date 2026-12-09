@@ -5,7 +5,8 @@ namespace BlazorMotion.Tests.Fakes;
 /// <summary>One recorded JS interop call: the identifier and the arguments, without the cancellation token.</summary>
 /// <param name="Identifier">The JS function or module member name.</param>
 /// <param name="Args">The arguments passed to it.</param>
-public sealed record JSCall(string Identifier, object?[]? Args);
+/// <param name="CancellationToken">The cancellation token passed to the call.</param>
+public sealed record JSCall(string Identifier, object?[]? Args, CancellationToken CancellationToken);
 
 /// <summary>
 /// Test double for <see cref="IJSRuntime"/>. Records every call in <see cref="Calls"/> and answers from <see cref="Results"/>,
@@ -35,7 +36,7 @@ public sealed class FakeJSRuntime : IJSRuntime
 
         lock (Calls)
         {
-            Calls.Add(new JSCall(identifier, args));
+            Calls.Add(new JSCall(identifier, args, cancellationToken));
         }
 
         await Task.Yield();
@@ -99,7 +100,7 @@ public sealed class FakeJSObjectReference : IJSObjectReference
 
         lock (Calls)
         {
-            Calls.Add(new JSCall(identifier, args));
+            Calls.Add(new JSCall(identifier, args, cancellationToken));
         }
 
         await Task.Yield();

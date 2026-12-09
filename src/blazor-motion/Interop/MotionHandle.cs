@@ -106,7 +106,7 @@ internal sealed class MotionHandle : IMotionHandle
     {
         try
         {
-            var results = await Task.WhenAll(_animationIds.Select(id => _module.InvokeAsync<bool>("finished", id).AsTask()));
+            var results = await Task.WhenAll(_animationIds.Select(id => _module.InvokeAsync<bool>("finished", Timeout.InfiniteTimeSpan, id).AsTask()));
 
             if (results.Any(finished => !finished))
             {
