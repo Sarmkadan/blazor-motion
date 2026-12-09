@@ -21,11 +21,22 @@
 //
 // Ids returned by animate/playTimeline index a module-level registry. An entry is removed
 // when its animation finishes or is cancelled, so later calls with that id are no-ops
-// (finished() resolves false for an unknown id).
+// (finished() resolves false for an unknown id). The outcome of each animation is stored
+// in a separate map and is removed when it is read. The map is cleaned up when it exceeds
+// a certain size.
 
 const animations = new Map();
+const outcomes = new Map();
 let nextId = 1;
 let respectReducedMotion = true;
+const MAX_OUTCOMES = 1000;
+
+function cleanUpOutcomes() {
+  if (outcomes.size > MAX_OUTCOMES) {
+    const oldestId = outcomes.keys().next().value;
+    outcomes.delete(oldestId);
+  }
+}
 
 /**
  * Receives the global settings from MotionOptions. Called once, right after the module is imported.
@@ -78,10 +89,23 @@ export function animate(element, payload) {
   const id = nextId++;
   animations.set(id, animation);
 
+  // Store the outcome of the animation when it settles
+  const storeOutcome = (outcome) => {
+    outcomes.set(id, outcome);
+    cleanUpOutcomes();
+  };
+
   // Handle the rejection that cancel() causes so it is not reported as unhandled,
   // and drop the entry once the animation is over either way.
-  const remove = () => animations.delete(id);
-  animation.finished.then(remove, remove);
+  const remove = () => {
+    animations.delete(id);
+    storeOutcome(true);
+  };
+
+  animation.finished.then(remove, () => {
+    animations.delete(id);
+    storeOutcome(false);
+  });
 
   return id;
 }
@@ -93,12 +117,24 @@ export function animate(element, payload) {
  * @returns {Promise<boolean>}
  */
 export function finished(id) {
+  const outcome = outcomes.get(id);
+  if (outcome !== undefined) {
+    outcomes.delete(id);
+    return Promise.resolve(outcome);
+  }
+
   const animation = animations.get(id);
   if (!animation) {
     return Promise.resolve(false);
   }
 
-  return animation.finished.then(() => true, () => false);
+  return animation.finished.then(() => {
+    outcomes.delete(id);
+    return true;
+  }, () => {
+    outcomes.delete(id);
+    return false;
+  });
 }
 
 /** Pauses a registered animation. No-op for an unknown id. */
@@ -120,6 +156,8 @@ export function cancel(id) {
 
   animations.delete(id);
   animation.cancel();
+  outcomes.set(id, false);
+  cleanUpOutcomes();
 }
 
 /**
