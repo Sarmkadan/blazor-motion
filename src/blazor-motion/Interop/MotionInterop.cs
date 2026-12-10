@@ -47,7 +47,7 @@ internal sealed class MotionInterop : IMotionInterop, IAsyncDisposable
             throw new ArgumentException("Animation has no keyframes.", nameof(animation));
         }
 
-        ValidateRendered(target);
+        ValidateRendered(target, "target");
 
         var module = await GetModuleAsync(cancellationToken);
         var payload = MotionPayloadMapper.ToPayload(animation);
@@ -59,14 +59,33 @@ internal sealed class MotionInterop : IMotionInterop, IAsyncDisposable
     /// <inheritdoc />
     /// <exception cref="ObjectDisposedException">This interop has been disposed.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="timeline"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="timeline"/> has no entries.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="timeline"/> has no entries, or an entry has no keyframes or targets an element that is not rendered yet.
+    /// The message names the zero-based index of the offending entry. Every entry is checked before JS is reached.
+    /// </exception>
     public async ValueTask<IMotionHandle> PlayAsync(MotionTimeline timeline, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(timeline);
-        if (timeline.Entries.Count == 0)
+
+        var timelineEntries = timeline.Entries;
+        if (timelineEntries.Count == 0)
         {
-            throw new ArgumentException("Timeline has no entries");
+            throw new ArgumentException("Timeline has no entries", nameof(timeline));
+        }
+
+        for (var i = 0; i < timelineEntries.Count; i++)
+        {
+            var entry = timelineEntries[i];
+            if (entry.Animation.Keyframes.Count == 0)
+            {
+                throw new ArgumentException($"Animation has no keyframes (timeline entry {i}).", nameof(timeline));
+            }
+
+            if (string.IsNullOrEmpty(entry.Target.Id))
+            {
+                throw new ArgumentException($"Element is not rendered yet; call after OnAfterRenderAsync (timeline entry {i})", nameof(timeline));
+            }
         }
 
         var module = await GetModuleAsync(cancellationToken);
@@ -84,7 +103,7 @@ internal sealed class MotionInterop : IMotionInterop, IAsyncDisposable
     public async ValueTask CancelAllAsync(ElementReference target, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ValidateRendered(target);
+        ValidateRendered(target, "target");
 
         var module = await GetModuleAsync(cancellationToken);
 
@@ -127,12 +146,12 @@ internal sealed class MotionInterop : IMotionInterop, IAsyncDisposable
     /// <summary>
     /// Rejects an element that has no id yet, i.e. a default <see cref="ElementReference"/> captured before the element rendered.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="target"/> is not rendered yet.</exception>
-    private static void ValidateRendered(ElementReference target)
+    /// <exception cref="ArgumentException">The element is not rendered yet. <paramref name="paramName"/> names the caller's parameter.</exception>
+    private static void ValidateRendered(ElementReference target, string paramName)
     {
         if (string.IsNullOrEmpty(target.Id))
         {
-            throw new ArgumentException("Element is not rendered yet; call after OnAfterRenderAsync");
+            throw new ArgumentException("Element is not rendered yet; call after OnAfterRenderAsync", paramName);
         }
     }
 

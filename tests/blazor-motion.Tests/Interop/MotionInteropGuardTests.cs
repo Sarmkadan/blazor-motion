@@ -46,7 +46,8 @@ public class MotionInteropGuardTests
         var animation = MotionAnimation.FromKeyframes([new MotionKeyframe(new Dictionary<string, string> { ["opacity"] = "1" })]);
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => sut.AnimateAsync(default, animation).AsTask());
-        Assert.Equal("Element is not rendered yet; call after OnAfterRenderAsync", ex.Message);
+        Assert.Equal("target", ex.ParamName);
+        Assert.StartsWith("Element is not rendered yet; call after OnAfterRenderAsync", ex.Message);
     }
 
     [Fact]
@@ -55,7 +56,8 @@ public class MotionInteropGuardTests
         var sut = CreateSut();
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => sut.CancelAllAsync(default).AsTask());
-        Assert.Equal("Element is not rendered yet; call after OnAfterRenderAsync", ex.Message);
+        Assert.Equal("target", ex.ParamName);
+        Assert.StartsWith("Element is not rendered yet; call after OnAfterRenderAsync", ex.Message);
     }
 
     [Fact]
@@ -72,7 +74,33 @@ public class MotionInteropGuardTests
         var sut = CreateSut();
 
         var ex = await Assert.ThrowsAsync<ArgumentException>(() => sut.PlayAsync(new MotionTimeline()).AsTask());
-        Assert.Equal("Timeline has no entries", ex.Message);
+        Assert.Equal("timeline", ex.ParamName);
+        Assert.StartsWith("Timeline has no entries", ex.Message);
+    }
+
+    [Fact]
+    public async Task PlayAsync_RejectsUnrenderedEntryWithoutReachingJs()
+    {
+        var sut = CreateSut();
+        var animation = MotionAnimation.FromKeyframes([new MotionKeyframe(new Dictionary<string, string> { ["opacity"] = "1" })]);
+        var timeline = new MotionTimeline().Add(_rendered, animation).Add(default, animation);
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => sut.PlayAsync(timeline).AsTask());
+        Assert.Equal("timeline", ex.ParamName);
+        Assert.StartsWith("Element is not rendered yet; call after OnAfterRenderAsync (timeline entry 1)", ex.Message);
+    }
+
+    [Fact]
+    public async Task PlayAsync_RejectsEntryWithoutKeyframesWithoutReachingJs()
+    {
+        var sut = CreateSut();
+        var animation = MotionAnimation.FromKeyframes([new MotionKeyframe(new Dictionary<string, string> { ["opacity"] = "1" })]);
+        var empty = new MotionAnimation([], MotionTransition.Default);
+        var timeline = new MotionTimeline().Add(_rendered, animation).Add(_rendered, empty);
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => sut.PlayAsync(timeline).AsTask());
+        Assert.Equal("timeline", ex.ParamName);
+        Assert.StartsWith("Animation has no keyframes (timeline entry 1).", ex.Message);
     }
 
     [Fact]
