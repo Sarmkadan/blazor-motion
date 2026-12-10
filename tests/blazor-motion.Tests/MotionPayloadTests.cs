@@ -50,6 +50,56 @@ public class MotionPayloadTests
         Assert.Null(payload.Timing.Iterations);
     }
 
+    [Fact]
+    public void ToPayload_RepeatZeroAndInfiniteRepeat_MapUnchanged()
+    {
+        var once = MotionPayloadMapper.ToPayload(Anim(Transition(repeat: 0)));
+        var forever = MotionPayloadMapper.ToPayload(Anim(Transition(repeat: MotionTransition.InfiniteRepeat)));
+
+        Assert.Equal(1d, once.Timing.Iterations);
+        Assert.Null(forever.Timing.Iterations);
+    }
+
+    [Fact]
+    public void ToPayload_NegativeRepeat_ThrowsNamingRepeat()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            MotionPayloadMapper.ToPayload(Anim(Transition(repeat: -3))));
+
+        Assert.Equal("transition.Repeat", ex.ParamName);
+        Assert.Equal(-3, ex.ActualValue);
+    }
+
+    [Fact]
+    public void ToPayload_NegativeDuration_ThrowsNamingDuration()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            MotionPayloadMapper.ToPayload(Anim(Transition(duration: TimeSpan.FromMilliseconds(-1)))));
+
+        Assert.Equal("transition.Duration", ex.ParamName);
+        Assert.Equal(TimeSpan.FromMilliseconds(-1), ex.ActualValue);
+    }
+
+    [Fact]
+    public void ToPayload_NegativeDelay_ThrowsNamingDelay()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            MotionPayloadMapper.ToPayload(Anim(Transition(delay: TimeSpan.FromMilliseconds(-150)))));
+
+        Assert.Equal("transition.Delay", ex.ParamName);
+        Assert.Equal(TimeSpan.FromMilliseconds(-150), ex.ActualValue);
+    }
+
+    [Fact]
+    public void ToPayload_UndefinedDirection_ThrowsNamingDirection()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            MotionPayloadMapper.ToPayload(Anim(Transition(direction: (MotionDirection)42))));
+
+        Assert.Equal("transition.Direction", ex.ParamName);
+        Assert.Equal((MotionDirection)42, ex.ActualValue);
+    }
+
     [Theory]
     [InlineData(MotionDirection.Normal, "normal")]
     [InlineData(MotionDirection.Reverse, "reverse")]

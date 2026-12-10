@@ -130,6 +130,21 @@ public class MotionInteropTests
     }
 
     [Fact]
+    public async Task AnimateAsync_InvalidTransition_ThrowsBeforeAnimateIsInvoked()
+    {
+        var js = new FakeJSRuntime();
+        var sut = CreateSut(js);
+        var animation = new MotionAnimation(
+            [new MotionKeyframe(new Dictionary<string, string> { ["opacity"] = "0" }, 0)],
+            MotionTransition.Default with { Repeat = -3 });
+
+        var ex = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.AnimateAsync(_target, animation).AsTask());
+
+        Assert.Equal("transition.Repeat", ex.ParamName);
+        Assert.DoesNotContain(CallsTo(js.Module.Calls), c => c.Identifier == "animate");
+    }
+
+    [Fact]
     public async Task DisposeAsync_DisposesModuleAndRejectsFurtherCalls()
     {
         var js = new FakeJSRuntime();

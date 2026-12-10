@@ -95,6 +95,35 @@ internal static class MotionPayloadMapper
 
     private static TimingPayload MapTiming(MotionTransition transition, bool fillForwards)
     {
+        // MotionTransition is a public record, so values can bypass MotionTransitionBuilder.
+        // Reject them here, naming the property, instead of letting the Web Animations API throw a TypeError.
+        if (transition.Repeat < 0)
+        {
+            throw new ArgumentOutOfRangeException("transition.Repeat", transition.Repeat, "Repeat must be non-negative.");
+        }
+
+        if (transition.Duration < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException("transition.Duration", transition.Duration, "Duration must be non-negative.");
+        }
+
+        if (transition.Delay < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException("transition.Delay", transition.Delay, "Delay must be non-negative.");
+        }
+
+        double durationMs = transition.Duration.TotalMilliseconds;
+        double delayMs = transition.Delay.TotalMilliseconds;
+        if (!double.IsFinite(durationMs))
+        {
+            throw new ArgumentOutOfRangeException("transition.Duration", transition.Duration, "Duration must be a finite number of milliseconds.");
+        }
+
+        if (!double.IsFinite(delayMs))
+        {
+            throw new ArgumentOutOfRangeException("transition.Delay", transition.Delay, "Delay must be a finite number of milliseconds.");
+        }
+
         // Repeat 0 -> play once -> iterations 1
         // Repeat n -> play n+1 times -> iterations n+1
         // Repeat int.MaxValue -> infinite -> iterations null (JS interprets as Infinity)
@@ -104,16 +133,17 @@ internal static class MotionPayloadMapper
 
         string direction = transition.Direction switch
         {
+            MotionDirection.Normal => "normal",
             MotionDirection.Reverse => "reverse",
             MotionDirection.Alternate => "alternate",
-            _ => "normal",
+            _ => throw new ArgumentOutOfRangeException("transition.Direction", transition.Direction, "Unknown playback direction."),
         };
 
         string fill = fillForwards ? "forwards" : "none";
 
         return new TimingPayload(
-            Duration: transition.Duration.TotalMilliseconds,
-            Delay: transition.Delay.TotalMilliseconds,
+            Duration: durationMs,
+            Delay: delayMs,
             Easing: transition.Easing.CssValue,
             Iterations: iterations,
             Direction: direction,
