@@ -6,24 +6,39 @@ namespace BlazorMotion;
 /// Describes the timing function of an animation. Either a named preset or a cubic-bezier curve.
 /// Maps directly onto a CSS <c>easing</c> value at the interop boundary.
 /// </summary>
-public readonly record struct MotionEasing
+/// <remarks>
+/// <para>
+/// The default value <c>default(MotionEasing)</c> is equivalent to <see cref="Linear"/> and produces
+/// the CSS value <c>"linear"</c>. Equality and <see cref="GetHashCode"/> are based on the effective
+/// CSS value, so <c>default(MotionEasing) == MotionEasing.Linear</c> is <c>true</c>.
+/// </para>
+/// <para>
+/// <see cref="SuggestedDuration"/> is <c>null</c> for all built-in easings except <see cref="Spring"/>,
+/// where it returns the time the spring simulation needs to settle (capped at 10 seconds).
+/// </para>
+/// </remarks>
+public readonly struct MotionEasing
 {
     private const double SpringSettleTolerance = 0.001;
     private const int SpringMaxMilliseconds = 10_000;
     private const int SpringSampleCount = 60;
 
+    private readonly string? _cssValue;
+
     private MotionEasing(string cssValue, TimeSpan? suggestedDuration = null)
     {
-        CssValue = cssValue;
+        _cssValue = cssValue;
         SuggestedDuration = suggestedDuration;
     }
 
-    /// <summary>The CSS timing-function string sent to the browser, e.g. <c>ease-in-out</c> or <c>cubic-bezier(0.4, 0, 0.2, 1)</c>.</summary>
-    public string CssValue { get; }
+    /// <summary>The CSS timing-function string sent to the browser, e.g. <c>ease-in-out</c> or <c>cubic-bezier(0.4, 0, 0.2, 1)</c>.
+    /// Returns <c>"linear"</c> for the default value.</summary>
+    public string CssValue => _cssValue ?? "linear";
 
     /// <summary>
     /// The time the simulated motion needs to settle, for easings derived from physics (see <see cref="Spring"/>).
     /// <c>null</c> for every other easing, where the duration is chosen by the transition.
+    /// Returns <c>null</c> for the default value.
     /// </summary>
     public TimeSpan? SuggestedDuration { get; }
 
@@ -207,5 +222,31 @@ public readonly record struct MotionEasing
     }
 
     /// <inheritdoc />
+    /// <returns>The effective CSS value; <c>"linear"</c> for the default value.</returns>
     public override string ToString() => CssValue;
+
+    /// <summary>
+    /// Equality is based on the effective <see cref="CssValue"/>, so <c>default(MotionEasing) == MotionEasing.Linear</c>.
+    /// </summary>
+    public override bool Equals(object? obj) => obj is MotionEasing other && CssValue == other.CssValue;
+
+    /// <summary>
+    /// Equality is based on the effective <see cref="CssValue"/>, so <c>default(MotionEasing) == MotionEasing.Linear</c>.
+    /// </summary>
+    public bool Equals(MotionEasing other) => CssValue == other.CssValue;
+
+    /// <summary>
+    /// Equality is based on the effective <see cref="CssValue"/>, so <c>default(MotionEasing) == MotionEasing.Linear</c>.
+    /// </summary>
+    public static bool operator ==(MotionEasing left, MotionEasing right) => left.CssValue == right.CssValue;
+
+    /// <summary>
+    /// Equality is based on the effective <see cref="CssValue"/>, so <c>default(MotionEasing) == MotionEasing.Linear</c>.
+    /// </summary>
+    public static bool operator !=(MotionEasing left, MotionEasing right) => left.CssValue != right.CssValue;
+
+    /// <summary>
+    /// Hash code is based on the effective <see cref="CssValue"/>, so <c>default(MotionEasing)</c> and <see cref="Linear"/> have the same hash code.
+    /// </summary>
+    public override int GetHashCode() => CssValue.GetHashCode();
 }
