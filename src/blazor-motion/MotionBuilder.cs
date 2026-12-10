@@ -214,7 +214,7 @@ public sealed class MotionBuilder
     /// </summary>
     /// <returns>A <see cref="MotionAnimation"/>.</returns>
     /// <exception cref="InvalidOperationException">
-    /// Thrown when no <c>To</c> keyframe was added, or when explicit keyframe offsets are outside 0..1 or decrease.
+    /// Thrown when no <c>To</c> keyframe was added, or when explicit keyframe offsets are outside 0..1, NaN, or decrease.
     /// </exception>
     public MotionAnimation Build()
     {
@@ -231,26 +231,9 @@ public sealed class MotionBuilder
 
         keyframes.AddRange(_to);
 
-        double? previous = null;
-        foreach (var keyframe in keyframes)
+        if (MotionKeyframeValidator.Validate(keyframes) is { } error)
         {
-            if (keyframe.Offset is not { } offset)
-            {
-                continue;
-            }
-
-            if (offset < 0 || offset > 1)
-            {
-                throw new InvalidOperationException($"Keyframe offset {Format(offset)} must be within 0..1.");
-            }
-
-            if (previous is { } last && offset < last)
-            {
-                throw new InvalidOperationException(
-                    $"Keyframe offsets must be non-decreasing, but {Format(offset)} follows {Format(last)}.");
-            }
-
-            previous = offset;
+            throw new InvalidOperationException(error);
         }
 
         return new MotionAnimation(keyframes.AsReadOnly(), _transition, _fillForwards);

@@ -82,18 +82,32 @@ public sealed record MotionAnimation(
     /// </param>
     /// <returns>A new animation.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="keyframes"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="keyframes"/> is empty.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="keyframes"/> is empty, contains a <c>null</c> keyframe or a keyframe with a <c>null</c> Properties
+    /// dictionary, has an explicit offset that is outside 0..1 or NaN, or has explicit offsets that decrease.
+    /// </exception>
     public static MotionAnimation FromKeyframes(
         IEnumerable<MotionKeyframe> keyframes,
         MotionTransition? transition = null)
     {
         ArgumentNullException.ThrowIfNull(keyframes);
 
-        var list = keyframes.ToList().AsReadOnly();
-        if (list.Count == 0)
+        var source = keyframes.ToList();
+        if (source.Count == 0)
         {
             throw new ArgumentException("At least one keyframe is required.", nameof(keyframes));
         }
+
+        if (MotionKeyframeValidator.Validate(source) is { } error)
+        {
+            throw new ArgumentException(error, nameof(keyframes));
+        }
+
+        // Copy each Properties dictionary so later changes to the caller's dictionary cannot alter this animation.
+        var list = source
+            .Select(k => k with { Properties = new Dictionary<string, string>(k.Properties) })
+            .ToList()
+            .AsReadOnly();
 
         return new MotionAnimation(list, transition ?? MotionTransition.Default);
     }

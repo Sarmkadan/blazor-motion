@@ -187,6 +187,71 @@ public class MotionAnimationTests
         Assert.Equal("1", result.Keyframes[1].Properties["opacity"]);
     }
 
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(-0.1)]
+    [InlineData(double.NaN)]
+    public void FromKeyframes_OffsetOutsideUnitRangeOrNaN_ThrowsArgumentException(double offset)
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            MotionAnimation.FromKeyframes(new[] { Frame("0", 0), Frame("1", offset) }));
+
+        Assert.Equal("keyframes", ex.ParamName);
+    }
+
+    [Fact]
+    public void FromKeyframes_DecreasingOffsets_ThrowsArgumentException()
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            MotionAnimation.FromKeyframes(new[] { Frame("0", 0.8), Frame("1", 0.2) }));
+
+        Assert.Equal("keyframes", ex.ParamName);
+    }
+
+    [Fact]
+    public void FromKeyframes_NullKeyframe_ThrowsArgumentException()
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            MotionAnimation.FromKeyframes(new[] { Frame("0"), null! }));
+
+        Assert.Equal("keyframes", ex.ParamName);
+    }
+
+    [Fact]
+    public void FromKeyframes_NullProperties_ThrowsArgumentException()
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            MotionAnimation.FromKeyframes(new[] { Frame("0"), new MotionKeyframe(null!) }));
+
+        Assert.Equal("keyframes", ex.ParamName);
+    }
+
+    [Fact]
+    public void FromKeyframes_KeyframeProperties_NotAffectedByLaterMutationOfSourceDictionary()
+    {
+        var source = new Dictionary<string, string> { ["opacity"] = "0" };
+        var result = MotionAnimation.FromKeyframes(new[] { new MotionKeyframe(source), Frame("1") });
+
+        source["opacity"] = "changed";
+        source["transform"] = "scale(2)";
+
+        AssertSameProperties(new Dictionary<string, string> { ["opacity"] = "0" }, result.Keyframes[0].Properties);
+    }
+
+    [Fact]
+    public void Reversed_OfValidExplicitOffsets_PassesValidator()
+    {
+        var animation = MotionAnimation.FromKeyframes(new[]
+        {
+            Frame("A", 0),
+            Frame("B", 0.25),
+            Frame("C", null),
+            Frame("D", 1),
+        });
+
+        Assert.Null(MotionKeyframeValidator.Validate(animation.Reversed().Keyframes));
+    }
+
     [Fact]
     public void RecordEquality_UsesReferenceForLists()
     {
