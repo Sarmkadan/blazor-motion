@@ -77,11 +77,32 @@ builder.Services.AddBlazorMotion(o =>
 
 | Option | Default | Notes |
 | --- | --- | --- |
-| `DefaultTransition` | 300 ms, no delay, `EaseInOut`, plays once | Validated (`Duration` and `Delay` must not be negative), but not applied yet: animations still use the transition they were built with, which starts from `MotionTransition.Default`. |
+| `DefaultTransition` | 300 ms, no delay, `EaseInOut`, plays once | Validated (`Duration` and `Delay` must not be negative). Seeds builders created through `IMotionFactory.CreateBuilder()`. `new MotionBuilder()` and the static presets still start from `MotionTransition.Default`. `WithTransition(MotionTransition)` replaces it entirely. |
 | `ModulePath` | `./_content/BlazorMotion/blazor-motion.js` | Must not be empty. Relative to the page's base URI. Change it only if you serve the module yourself. |
 | `RespectReducedMotion` | `true` | Forwarded to the JS module on first import. While `prefers-reduced-motion: reduce` matches, animations jump to their end state (duration and delay 0, one iteration). The end state is kept. Set to `false` to always play the full animation. |
 
 Options are validated the first time they are resolved, which is the first interop call. An invalid value throws `OptionsValidationException` at that point, not at startup.
+
+To start builders from the configured `DefaultTransition`, inject `IMotionFactory` instead of calling `new MotionBuilder()`:
+
+```razor
+@inject IMotionFactory Motions
+
+@code {
+    private MotionAnimation? _animation;
+
+    protected override void OnInitialized()
+    {
+        // Starts from the configured DefaultTransition (400 ms, EaseOut in the snippet above).
+        // Only the delay changes; the duration and easing stay as configured.
+        _animation = Motions.CreateBuilder()
+            .From(opacity: 0, y: 20)
+            .To(opacity: 1, y: 0)
+            .WithTransition(t => t.Delay(TimeSpan.FromMilliseconds(100)))
+            .Build();
+    }
+}
+```
 
 ### The JS module
 

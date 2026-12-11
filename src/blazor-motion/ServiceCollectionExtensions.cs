@@ -46,6 +46,9 @@ public static class BlazorMotionServiceCollectionExtensions
         // whole application, so this behaves like a singleton there.
         services.TryAddScoped<IMotionInterop, MotionInterop>();
 
+        // Singleton: IOptions<MotionOptions> is itself a singleton, so the factory holds no per-circuit state.
+        services.TryAddSingleton<IMotionFactory, MotionFactory>();
+
         services.AddOptions<MotionOptions>();
         if (configure is not null)
         {

@@ -23,6 +23,27 @@ public sealed class MotionBuilder
     private bool _fillForwards = true;
 
     /// <summary>
+    /// Creates an empty builder that starts from <see cref="MotionTransition.Default"/>.
+    /// </summary>
+    public MotionBuilder()
+        : this(MotionTransition.Default)
+    {
+    }
+
+    /// <summary>
+    /// Creates an empty builder whose timing starts from <paramref name="defaultTransition"/> until
+    /// <see cref="WithTransition(MotionTransition)"/> or <see cref="Spring"/> changes it.
+    /// </summary>
+    /// <param name="defaultTransition">Transition used as the starting timing for this builder.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="defaultTransition"/> is <c>null</c>.</exception>
+    public MotionBuilder(MotionTransition defaultTransition)
+    {
+        ArgumentNullException.ThrowIfNull(defaultTransition);
+
+        _transition = defaultTransition;
+    }
+
+    /// <summary>
     /// Creates an empty builder. Equivalent to <c>new MotionBuilder()</c>.
     /// </summary>
     /// <returns>A new, empty builder.</returns>
