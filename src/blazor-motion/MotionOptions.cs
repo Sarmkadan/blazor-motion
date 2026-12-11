@@ -19,9 +19,9 @@ public sealed class MotionOptions
     public string ModulePath { get; set; } = "./_content/BlazorMotion/blazor-motion.js";
 
     /// <summary>
-    /// When <c>true</c>, the JS adapter is told to collapse animation durations to <c>0</c> while the
-    /// <c>prefers-reduced-motion: reduce</c> media query matches. The flag is forwarded to the JS side;
-    /// the collapse itself is implemented there.
+    /// When <c>true</c>, the JS adapter collapses animations to their end state while the
+    /// <c>prefers-reduced-motion: reduce</c> media query matches: duration and delay become <c>0</c> and
+    /// iterations become <c>1</c>. Without <c>matchMedia</c> in the browser the collapse never applies.
     /// </summary>
     public bool RespectReducedMotion { get; set; } = true;
 }

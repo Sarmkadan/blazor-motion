@@ -1,6 +1,6 @@
 // Tests for wwwroot/blazor-motion.js. Run with: node --test tests/js
 // Elements are hand-written fakes; no browser or npm package is involved.
-import { describe, it, mock } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 
 const MODULE_URL = new URL("../../src/blazor-motion/wwwroot/blazor-motion.js", import.meta.url);
@@ -340,5 +340,130 @@ describe("cancelAll", () => {
         /blazor-motion: cancelAll needs a rendered element with the Web Animations API \(getAnimations\(\)\)/
       );
     }
+  });
+});
+
+describe("prefers-reduced-motion", () => {
+  const QUERY = "(prefers-reduced-motion: reduce)";
+  const hadMatchMedia = "matchMedia" in globalThis;
+  const originalMatchMedia = globalThis.matchMedia;
+
+  // Pretend the OS setting is `reduce`, and record which queries were asked.
+  function stubMatchMedia(reduce) {
+    const queries = [];
+    globalThis.matchMedia = (query) => {
+      queries.push(query);
+      return { matches: reduce && query === QUERY };
+    };
+    return queries;
+  }
+
+  afterEach(() => {
+    if (hadMatchMedia) {
+      globalThis.matchMedia = originalMatchMedia;
+    } else {
+      delete globalThis.matchMedia;
+    }
+  });
+
+  it("collapses duration, delay and iterations, keeping keyframes, fill, easing and direction", async () => {
+    stubMatchMedia(true);
+    const { animate } = await load();
+    const el = fakeElement();
+    const keyframes = [
+      { properties: { opacity: "0" }, offset: 0 },
+      { properties: { opacity: "1" }, offset: 1 },
+    ];
+
+    animate(el, payload({
+      keyframes,
+      timing: { duration: 800, delay: 150, iterations: null, easing: "ease-in", direction: "alternate", fill: "forwards" },
+    }));
+
+    const { options } = el.started[0];
+    assert.equal(options.duration, 0);
+    assert.equal(options.delay, 0);
+    assert.equal(options.iterations, 1);
+    assert.equal(options.easing, "ease-in");
+    assert.equal(options.direction, "alternate");
+    assert.equal(options.fill, "forwards");
+    assert.deepStrictEqual(el.started[0].keyframes, [{ opacity: "0", offset: 0 }, { opacity: "1", offset: 1 }]);
+  });
+
+  it("resolves finished() as true, so the end state stays applied", async () => {
+    stubMatchMedia(true);
+    const { animate, finished } = await load();
+    const el = fakeElement();
+
+    const id = animate(el, payload());
+    el.started[0].animation.finish();
+
+    assert.equal(await finished(id), true);
+  });
+
+  it("collapses the startAt offset of playTimeline entries", async () => {
+    stubMatchMedia(true);
+    const { playTimeline } = await load();
+    const el = fakeElement();
+
+    playTimeline([
+      { target: el, animation: payload({ timing: { delay: 100 } }), startAt: 250 },
+      { target: el, animation: payload({ timing: { delay: 40 } }), startAt: 500 },
+    ]);
+
+    assert.equal(el.started[0].options.delay, 0);
+    assert.equal(el.started[1].options.delay, 0);
+    assert.equal(el.started[1].options.duration, 0);
+  });
+
+  it("keeps the original timing when the flag is false", async () => {
+    stubMatchMedia(true);
+    const { animate, configure } = await load();
+    configure({ respectReducedMotion: false });
+    const el = fakeElement();
+
+    animate(el, payload({ timing: { duration: 800, delay: 150, iterations: null } }));
+
+    assert.equal(el.started[0].options.duration, 800);
+    assert.equal(el.started[0].options.delay, 150);
+    assert.equal(el.started[0].options.iterations, Infinity);
+  });
+
+  it("keeps the original timing when the query does not match", async () => {
+    stubMatchMedia(false);
+    const { animate } = await load();
+    const el = fakeElement();
+
+    animate(el, payload({ timing: { duration: 800, delay: 150, iterations: 3 } }));
+
+    assert.equal(el.started[0].options.duration, 800);
+    assert.equal(el.started[0].options.delay, 150);
+    assert.equal(el.started[0].options.iterations, 3);
+  });
+
+  it("keeps the original timing when matchMedia is not available", async () => {
+    delete globalThis.matchMedia;
+    const { animate } = await load();
+    const el = fakeElement();
+
+    animate(el, payload({ timing: { duration: 800, delay: 150 } }));
+
+    assert.equal(el.started[0].options.duration, 800);
+    assert.equal(el.started[0].options.delay, 150);
+  });
+
+  it("reads the query on every call, so a setting change applies to the next animation", async () => {
+    let reduce = false;
+    globalThis.matchMedia = (query) => ({ matches: reduce && query === QUERY });
+    const { animate } = await load();
+    const el = fakeElement();
+
+    animate(el, payload({ timing: { duration: 800 } }));
+    reduce = true;
+    animate(el, payload({ timing: { duration: 800 } }));
+    reduce = false;
+    animate(el, payload({ timing: { duration: 800 } }));
+
+    assert.deepStrictEqual(el.started.map(({ options }) => options.duration), [800, 0, 800]);
   });
 });

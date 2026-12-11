@@ -40,7 +40,7 @@ function cleanUpOutcomes() {
 
 /**
  * Receives the global settings from MotionOptions. Called once, right after the module is imported.
- * Collapsing durations to 0 under prefers-reduced-motion is not implemented yet.
+ * With respectReducedMotion on, animations jump to their end state while prefers-reduced-motion: reduce matches.
  * @param {{ respectReducedMotion: boolean }} options
  */
 export function configure(options) {
@@ -61,7 +61,26 @@ function toKeyframes(keyframes) {
   );
 }
 
+// Checked on every call, so a change to the OS setting applies to the next animation.
+// Without matchMedia (non-browser hosts) the query is treated as not matching.
+function reducedMotionActive() {
+  return respectReducedMotion && globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+}
+
 function toOptions(timing) {
+  if (reducedMotionActive()) {
+    // Keyframes, fill and direction are kept, so the end state is still applied and finished() resolves true.
+    // playTimeline's startAt goes into delay, so it is dropped here too.
+    return {
+      duration: 0,
+      delay: 0,
+      easing: timing.easing,
+      iterations: 1,
+      direction: timing.direction,
+      fill: timing.fill,
+    };
+  }
+
   return {
     duration: timing.duration,
     delay: timing.delay,

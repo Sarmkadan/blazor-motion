@@ -79,7 +79,7 @@ builder.Services.AddBlazorMotion(o =>
 | --- | --- | --- |
 | `DefaultTransition` | 300 ms, no delay, `EaseInOut`, plays once | Validated (`Duration` and `Delay` must not be negative), but not applied yet: animations still use the transition they were built with, which starts from `MotionTransition.Default`. |
 | `ModulePath` | `./_content/BlazorMotion/blazor-motion.js` | Must not be empty. Relative to the page's base URI. Change it only if you serve the module yourself. |
-| `RespectReducedMotion` | `true` | Forwarded to the JS module on first import. The module does not collapse durations yet, so this has no visible effect today. |
+| `RespectReducedMotion` | `true` | Forwarded to the JS module on first import. While `prefers-reduced-motion: reduce` matches, animations jump to their end state (duration and delay 0, one iteration). The end state is kept. Set to `false` to always play the full animation. |
 
 Options are validated the first time they are resolved, which is the first interop call. An invalid value throws `OptionsValidationException` at that point, not at startup.
 
@@ -316,7 +316,7 @@ Handles from `PlayAsync` cover the whole timeline. `Finished` completes when the
 - **`blazor-motion: animate needs a rendered element with the Web Animations API (animate())`.** The element is not in the DOM yet, has been removed, or the reference does not point at an element. The JS guard throws this instead of a bare `element.animate is not a function`. Start the animation after `OnAfterRenderAsync` (see [Hosting models](#hosting-models)), and make sure the reference comes from `@ref` on an HTML element.
 - **The animation snaps back at the end.** `FillForwards` is turned off, so the element returns to its CSS state when the animation finishes. Keep the default (`FillForwards` is `true`), or set the final state in CSS. Disposing or cancelling the handle early also removes the end state.
 - **Springs look wrong in older browsers.** `Spring()` and `MotionEasing.Spring()` emit a `linear(...)` easing, which requires `linear()` easing support in the browser (Chrome 113+, Firefox 112+, Safari 17.2+). Without it the curve is rejected and the motion will not look like a spring. Use a cubic-bezier easing such as `MotionEasing.BackOut` if you must support older browsers.
-- **Reduced motion is not respected yet.** `RespectReducedMotion` is forwarded to the JS module, but durations are not collapsed for `prefers-reduced-motion: reduce`. Check the media query in your own code until this is implemented.
+- **Animations still play under reduced motion.** The collapse needs `RespectReducedMotion` set to `true` (the default) and `window.matchMedia` in the browser. The OS setting is read on every animation, so changes apply without a reload.
 
 ## Contributing
 
