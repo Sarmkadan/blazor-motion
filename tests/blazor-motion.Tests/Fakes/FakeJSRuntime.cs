@@ -28,6 +28,24 @@ public sealed class FakeJSRuntime : IJSRuntime
     /// <summary>Queue of modules to hand out for <c>import</c> calls.</summary>
     public Queue<FakeJSObjectReference> ModuleQueue { get; } = new();
 
+    private readonly Dictionary<string, CallGate> _gates = [];
+
+    /// <summary>
+    /// Holds the next call to <paramref name="identifier"/> after it is recorded, until the test calls <see cref="CallGate.Release"/>.
+    /// The held call honours its cancellation token, as a real JS call would. Only the next matching call is held.
+    /// </summary>
+    /// <param name="identifier">The identifier to hold, e.g. <c>import</c>.</param>
+    public CallGate GateNext(string identifier)
+    {
+        var gate = new CallGate();
+        lock (Calls)
+        {
+            _gates[identifier] = gate;
+        }
+
+        return gate;
+    }
+
     /// <inheritdoc />
     public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
         InvokeAsync<TValue>(identifier, CancellationToken.None, args);
@@ -37,12 +55,22 @@ public sealed class FakeJSRuntime : IJSRuntime
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        CallGate? gate = null;
         lock (Calls)
         {
             Calls.Add(new JSCall(identifier, args, cancellationToken));
+            if (_gates.TryGetValue(identifier, out gate))
+            {
+                _gates.Remove(identifier);
+            }
         }
 
         await Task.Yield();
+
+        if (gate is not null)
+        {
+            await gate.WaitAsync(cancellationToken);
+        }
 
         return FakeResult.Cast<TValue>(Resolve(identifier, args));
     }
@@ -55,6 +83,28 @@ public sealed class FakeJSRuntime : IJSRuntime
         }
 
         return identifier == "import" ? (ModuleQueue.Count > 0 ? ModuleQueue.Dequeue() : Module) : null;
+    }
+}
+
+/// <summary>
+/// Holds one JS call in <see cref="FakeJSRuntime"/> until released. <see cref="Reached"/> completes once the call is waiting,
+/// so tests can order their steps without timing.
+/// </summary>
+public sealed class CallGate
+{
+    private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Completes once the held call is waiting on this gate.</summary>
+    public Task Reached => _reached.Task;
+
+    /// <summary>Lets the held call continue. Has no effect if it was already released.</summary>
+    public void Release() => _release.TrySetResult();
+
+    internal Task WaitAsync(CancellationToken cancellationToken)
+    {
+        _reached.TrySetResult();
+        return _release.Task.WaitAsync(cancellationToken);
     }
 }
 
@@ -77,6 +127,12 @@ public sealed class FakeJSObjectReference : IJSObjectReference
 
     /// <summary>True once <see cref="DisposeAsync"/> has run.</summary>
     public bool IsDisposed { get; private set; }
+
+    /// <summary>How many times <see cref="DisposeAsync"/> has run.</summary>
+    public int DisposeCount { get; private set; }
+
+    /// <summary>When set, <see cref="DisposeAsync"/> records the disposal and then fails with this exception.</summary>
+    public Exception? DisposeException { get; set; }
 
     private readonly Dictionary<int, FinishedGate> _finishedGates = [];
 
@@ -120,7 +176,9 @@ public sealed class FakeJSObjectReference : IJSObjectReference
     public ValueTask DisposeAsync()
     {
         IsDisposed = true;
-        return ValueTask.CompletedTask;
+        DisposeCount++;
+
+        return DisposeException is { } exception ? ValueTask.FromException(exception) : ValueTask.CompletedTask;
     }
 }
 
