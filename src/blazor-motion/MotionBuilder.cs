@@ -99,6 +99,22 @@ public sealed class MotionBuilder
     }
 
     /// <summary>
+    /// Defines the starting keyframe with arbitrary CSS properties, for anything <see cref="From(double?, double?, double?, double?, double?)"/> does not cover.
+    /// Replaces any earlier <c>From</c> call, whichever overload it used.
+    /// </summary>
+    /// <param name="cssProperties">camelCase CSS property -> value. Copied, so later changes to the dictionary do not affect the builder.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="cssProperties"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="cssProperties"/> is empty, or any key is <c>null</c> or whitespace, or any value is <c>null</c>.</exception>
+    public MotionBuilder From(IReadOnlyDictionary<string, string> cssProperties)
+    {
+        ValidateCssProperties(cssProperties);
+
+        _from = new MotionKeyframe(new Dictionary<string, string>(cssProperties), Offset: 0);
+        return this;
+    }
+
+    /// <summary>
     /// Appends a target keyframe. Call several times to create multi-step animations.
     /// </summary>
     /// <param name="x">translateX in px.</param>
@@ -138,33 +154,47 @@ public sealed class MotionBuilder
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="offset"/> is outside 0..1 (or NaN).</exception>
     public MotionBuilder To(IReadOnlyDictionary<string, string> cssProperties, double? offset = null)
     {
-        ArgumentNullException.ThrowIfNull(cssProperties);
-
-        if (cssProperties.Count == 0)
-        {
-            throw new ArgumentException("At least one CSS property must be provided.", nameof(cssProperties));
-        }
-
-        foreach (var (key, value) in cssProperties)
-        {
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                throw new ArgumentException("CSS property names must not be null or whitespace.", nameof(cssProperties));
-            }
-
-            if (value is null)
-            {
-                throw new ArgumentException($"CSS property '{key}' must not have a null value.", nameof(cssProperties));
-            }
-        }
+        ValidateCssProperties(cssProperties);
 
         if (offset is { } o)
         {
-            ArgumentOutOfRangeException.ThrowIfLessThan(o, 0, nameof(offset));
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(o, 1, nameof(offset));
+            ValidateOffset(o);
         }
 
         _to.Add(new MotionKeyframe(new Dictionary<string, string>(cssProperties), offset));
+        return this;
+    }
+
+    /// <summary>
+    /// Appends a target keyframe at an explicit position, using the typed properties of <see cref="To(double?, double?, double?, double?, double?)"/>.
+    /// Use it to position typed keyframes among <see cref="To(IReadOnlyDictionary{string, string}, double?)"/> keyframes that carry offsets.
+    /// </summary>
+    /// <param name="offset">Position 0..1 of this keyframe in the animation.</param>
+    /// <param name="x">translateX in px.</param>
+    /// <param name="y">translateY in px.</param>
+    /// <param name="scale">Uniform scale.</param>
+    /// <param name="rotate">Rotation in degrees.</param>
+    /// <param name="opacity">Opacity 0..1.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentException">Thrown when no property is given, or when <paramref name="x"/>, <paramref name="y"/> or <paramref name="rotate"/> is NaN or infinite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="offset"/> is outside 0..1 (or NaN), <paramref name="opacity"/> is outside 0..1 (or NaN), or <paramref name="scale"/> is negative (or NaN).</exception>
+    public MotionBuilder ToAt(
+        double offset,
+        double? x = null,
+        double? y = null,
+        double? scale = null,
+        double? rotate = null,
+        double? opacity = null)
+    {
+        if (x is null && y is null && scale is null && rotate is null && opacity is null)
+        {
+            throw new ArgumentException("At least one property must be set");
+        }
+
+        ValidateValues(x, y, scale, rotate, opacity);
+        ValidateOffset(offset);
+
+        _to.Add(new MotionKeyframe(BuildProperties(x, y, scale, rotate, opacity), offset));
         return this;
     }
 
@@ -261,7 +291,43 @@ public sealed class MotionBuilder
     }
 
     /// <summary>
-    /// Rejects values that cannot be rendered as valid CSS. Shared by <see cref="From"/> and <see cref="To(double?, double?, double?, double?, double?)"/>.
+    /// Rejects CSS property dictionaries that cannot be rendered. Shared by <see cref="From(IReadOnlyDictionary{string, string})"/> and
+    /// <see cref="To(IReadOnlyDictionary{string, string}, double?)"/>.
+    /// </summary>
+    private static void ValidateCssProperties(IReadOnlyDictionary<string, string> cssProperties)
+    {
+        ArgumentNullException.ThrowIfNull(cssProperties);
+
+        if (cssProperties.Count == 0)
+        {
+            throw new ArgumentException("At least one CSS property must be provided.", nameof(cssProperties));
+        }
+
+        foreach (var (key, value) in cssProperties)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                throw new ArgumentException("CSS property names must not be null or whitespace.", nameof(cssProperties));
+            }
+
+            if (value is null)
+            {
+                throw new ArgumentException($"CSS property '{key}' must not have a null value.", nameof(cssProperties));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Rejects keyframe offsets outside 0..1. NaN is caught by the range checks because <c>CompareTo</c> orders it below every number.
+    /// </summary>
+    private static void ValidateOffset(double offset)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(offset, 0, nameof(offset));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, 1, nameof(offset));
+    }
+
+    /// <summary>
+    /// Rejects values that cannot be rendered as valid CSS. Shared by <see cref="From(double?, double?, double?, double?, double?)"/> and <see cref="To(double?, double?, double?, double?, double?)"/>.
     /// NaN is caught by the range checks because <c>CompareTo</c> orders it below every number.
     /// </summary>
     private static void ValidateValues(double? x, double? y, double? scale, double? rotate, double? opacity)

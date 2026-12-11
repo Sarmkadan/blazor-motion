@@ -176,6 +176,33 @@ var colorShift = new MotionBuilder()
 
 The `offset` parameter (0..1) pins a keyframe to a specific point; `null` distributes evenly.
 
+To set the starting state explicitly, use the dictionary `From` overload. The start keyframe sits at offset 0, and calling `From` again replaces it, whichever overload you use:
+
+```csharp
+var background = new MotionBuilder()
+    .From(new Dictionary<string, string>
+    {
+        ["backgroundColor"] = "#ff5722"
+    })
+    .To(new Dictionary<string, string>
+    {
+        ["backgroundColor"] = "#4caf50"
+    })
+    .Build();
+```
+
+To position a typed keyframe among keyframes that carry offsets, use `ToAt`. It takes the same typed arguments as `To`, with a required `offset` first:
+
+```csharp
+var mixed = new MotionBuilder()
+    .From(new Dictionary<string, string> { ["clipPath"] = "circle(0%)" })
+    .ToAt(0.5, y: -10, opacity: 0.5)
+    .To(new Dictionary<string, string> { ["clipPath"] = "circle(100%)" }, offset: 1)
+    .Build();
+```
+
+Explicit offsets must not decrease in the order the keyframes were added; `Build()` throws `InvalidOperationException` otherwise.
+
 ### Transitions
 
 Configure timing via the `MotionTransitionBuilder`:

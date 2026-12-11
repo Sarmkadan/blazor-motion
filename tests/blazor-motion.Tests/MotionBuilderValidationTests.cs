@@ -114,6 +114,112 @@ public class MotionBuilderValidationTests
     }
 
     [Fact]
+    public void From_Dictionary_RejectsNull()
+    {
+        Assert.Throws<ArgumentNullException>(() => new MotionBuilder().From((IReadOnlyDictionary<string, string>)null!));
+    }
+
+    [Fact]
+    public void From_Dictionary_RejectsEmpty()
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            new MotionBuilder().From(new Dictionary<string, string>()));
+        Assert.Equal("cssProperties", ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void From_Dictionary_RejectsBlankKey(string key)
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            new MotionBuilder().From(new Dictionary<string, string> { [key] = "1" }));
+        Assert.Equal("cssProperties", ex.ParamName);
+    }
+
+    [Fact]
+    public void From_Dictionary_RejectsNullKey()
+    {
+        var cssProperties = new PairsDictionary(new KeyValuePair<string, string>(null!, "1"));
+
+        var ex = Assert.Throws<ArgumentException>(() => new MotionBuilder().From(cssProperties));
+        Assert.Equal("cssProperties", ex.ParamName);
+    }
+
+    [Fact]
+    public void From_Dictionary_RejectsNullValue()
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            new MotionBuilder().From(new Dictionary<string, string> { ["color"] = null! }));
+        Assert.Equal("cssProperties", ex.ParamName);
+    }
+
+    [Fact]
+    public void From_Dictionary_RejectedValue_LeavesPreviousFromInPlace()
+    {
+        var builder = new MotionBuilder().From(opacity: 0.25);
+
+        Assert.Throws<ArgumentException>(() => builder.From(new Dictionary<string, string>()));
+
+        var from = builder.To(opacity: 1).Build().Keyframes[0];
+        Assert.Equal("0.25", from.Properties["opacity"]);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(-0.1)]
+    [InlineData(1.1)]
+    public void ToAt_RejectsOffsetOutsideUnitRange(double offset)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new MotionBuilder().ToAt(offset, opacity: 1));
+        Assert.Equal("offset", ex.ParamName);
+    }
+
+    [Fact]
+    public void ToAt_WithoutAnyProperty_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => new MotionBuilder().ToAt(0.5));
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(-0.01)]
+    [InlineData(1.01)]
+    public void ToAt_RejectsOpacityOutsideUnitRange(double opacity)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new MotionBuilder().ToAt(0.5, opacity: opacity));
+        Assert.Equal("opacity", ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(-1)]
+    public void ToAt_RejectsNegativeOrNaNScale(double scale)
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new MotionBuilder().ToAt(0.5, scale: scale));
+        Assert.Equal("scale", ex.ParamName);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void ToAt_RejectsNonFiniteX(double x)
+    {
+        var ex = Assert.Throws<ArgumentException>(() => new MotionBuilder().ToAt(0.5, x: x));
+        Assert.Equal("x", ex.ParamName);
+    }
+
+    [Fact]
+    public void ToAt_RejectedCall_AddsNoKeyframe()
+    {
+        var builder = new MotionBuilder().To(opacity: 1);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.ToAt(2, opacity: 0));
+
+        Assert.Single(builder.Build().Keyframes);
+    }
+
+    [Fact]
     public void Spring_RejectsNonPositiveStiffness()
     {
         var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new MotionBuilder().Spring(stiffness: 0));

@@ -136,6 +136,153 @@ public class MotionBuilderTests
     }
 
     [Fact]
+    public void From_Dictionary_YieldsStartKeyframeAtOffsetZeroFirst()
+    {
+        var animation = new MotionBuilder()
+            .From(new Dictionary<string, string> { ["backgroundColor"] = "red" })
+            .To(new Dictionary<string, string> { ["backgroundColor"] = "blue" })
+            .Build();
+
+        Assert.Equal(2, animation.Keyframes.Count);
+        Assert.Equal(0, animation.Keyframes[0].Offset);
+        Assert.Equal("red", animation.Keyframes[0].Properties["backgroundColor"]);
+        Assert.Null(animation.Keyframes[1].Offset);
+        Assert.Equal("blue", animation.Keyframes[1].Properties["backgroundColor"]);
+    }
+
+    [Fact]
+    public void From_Dictionary_CopiesDictionary()
+    {
+        var css = new Dictionary<string, string> { ["clipPath"] = "circle(0%)" };
+        var builder = new MotionBuilder().From(css).To(opacity: 1);
+
+        css["clipPath"] = "circle(100%)";
+        css["color"] = "white";
+
+        var from = builder.Build().Keyframes[0];
+        Assert.Equal("circle(0%)", from.Properties["clipPath"]);
+        Assert.False(from.Properties.ContainsKey("color"));
+    }
+
+    [Fact]
+    public void From_Dictionary_ThenTypedFrom_KeepsOnlyTyped()
+    {
+        var animation = new MotionBuilder()
+            .From(new Dictionary<string, string> { ["backgroundColor"] = "red" })
+            .From(opacity: 0.25)
+            .To(opacity: 1)
+            .Build();
+
+        Assert.Equal(2, animation.Keyframes.Count);
+        Assert.Equal(0, animation.Keyframes[0].Offset);
+        Assert.Equal("0.25", animation.Keyframes[0].Properties["opacity"]);
+        Assert.False(animation.Keyframes[0].Properties.ContainsKey("backgroundColor"));
+    }
+
+    [Fact]
+    public void From_Typed_ThenDictionaryFrom_KeepsOnlyDictionary()
+    {
+        var animation = new MotionBuilder()
+            .From(opacity: 0.25)
+            .From(new Dictionary<string, string> { ["backgroundColor"] = "red" })
+            .To(opacity: 1)
+            .Build();
+
+        Assert.Equal(2, animation.Keyframes.Count);
+        Assert.Equal("red", animation.Keyframes[0].Properties["backgroundColor"]);
+        Assert.False(animation.Keyframes[0].Properties.ContainsKey("opacity"));
+    }
+
+    [Fact]
+    public void ToAt_StoresOffsetAndTypedProperties()
+    {
+        var animation = new MotionBuilder()
+            .ToAt(0.5, x: 10, opacity: 0.5)
+            .Build();
+
+        var keyframe = Assert.Single(animation.Keyframes);
+        Assert.Equal(0.5, keyframe.Offset);
+        Assert.Equal("translateX(10px)", keyframe.Properties["transform"]);
+        Assert.Equal("0.5", keyframe.Properties["opacity"]);
+        Assert.Equal(2, keyframe.Properties.Count);
+    }
+
+    [Fact]
+    public void ToAt_MixedWithTypedAndDictionaryKeyframes_PositionsEachOne()
+    {
+        var animation = new MotionBuilder()
+            .From(new Dictionary<string, string> { ["clipPath"] = "circle(0%)" })
+            .ToAt(0.5, y: -10, opacity: 0.5)
+            .To(new Dictionary<string, string> { ["clipPath"] = "circle(100%)" }, 1)
+            .Build();
+
+        Assert.Equal(3, animation.Keyframes.Count);
+        Assert.Equal(0, animation.Keyframes[0].Offset);
+        Assert.Equal("circle(0%)", animation.Keyframes[0].Properties["clipPath"]);
+        Assert.Equal(0.5, animation.Keyframes[1].Offset);
+        Assert.Equal("translateY(-10px)", animation.Keyframes[1].Properties["transform"]);
+        Assert.Equal(1, animation.Keyframes[2].Offset);
+        Assert.Equal("circle(100%)", animation.Keyframes[2].Properties["clipPath"]);
+    }
+
+    [Fact]
+    public void ToAt_OffsetZeroAfterFrom_Builds()
+    {
+        var animation = new MotionBuilder()
+            .From(opacity: 0)
+            .ToAt(0, y: 5)
+            .ToAt(1, y: 0)
+            .Build();
+
+        Assert.Equal(new double?[] { 0, 0, 1 }, animation.Keyframes.Select(k => k.Offset).ToArray());
+    }
+
+    [Fact]
+    public void ToAt_OffsetBeforePreviousExplicitOffset_BuildThrows()
+    {
+        var builder = new MotionBuilder()
+            .ToAt(0.5, opacity: 1)
+            .To(new Dictionary<string, string> { ["backgroundColor"] = "red" }, 0.25);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains("non-decreasing", ex.Message);
+    }
+
+    [Fact]
+    public void ToAt_OffsetBeforeEarlierToAt_BuildThrows()
+    {
+        var builder = new MotionBuilder()
+            .ToAt(0.6, y: 10)
+            .ToAt(0.4, y: 0);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Contains("non-decreasing", ex.Message);
+    }
+
+    [Fact]
+    public void ToAt_OffsetAfterUnpinnedTo_IsStillCheckedAgainstEarlierPinnedKeyframe()
+    {
+        // The unpinned To() is skipped by the ordering check, so only the two pinned offsets are compared.
+        var builder = new MotionBuilder()
+            .ToAt(0.5, opacity: 0.5)
+            .To(opacity: 0.7)
+            .ToAt(0.25, opacity: 1);
+
+        Assert.Throws<InvalidOperationException>(() => builder.Build());
+    }
+
+    [Fact]
+    public void ToAt_EqualOffsets_AreAccepted()
+    {
+        var animation = new MotionBuilder()
+            .ToAt(0.5, opacity: 0.5)
+            .ToAt(0.5, opacity: 1)
+            .Build();
+
+        Assert.Equal(2, animation.Keyframes.Count);
+    }
+
+    [Fact]
     public void WithTransition_Action_SetsDurationAndKeepsDefaultEasing()
     {
         var animation = new MotionBuilder()
