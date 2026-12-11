@@ -11,7 +11,7 @@ Framer Motion-like animation library for Blazor. Describe animations with a flue
 ## Features
 
 - Fluent, strongly typed C# builder: `Motion.For(el).To(x: 100, opacity: 1).Spring()`
-- Declarative `<Motion>` component with `Initial` / `Animate` / `Exit` states (planned)
+- Declarative `<Motion>` component with `Initial` / `Animate` states; `Exit` is planned
 - Timelines: sequence, stagger and overlap multiple animations
 - Easing presets plus cubic-bezier and spring physics
 - Backed by the Web Animations API - runs off the main thread where the browser allows
@@ -52,6 +52,37 @@ builder.Services.AddBlazorMotion();
     }
 }
 ```
+
+## Declarative `<Motion>` component
+
+`<Motion>` renders an element and plays its `Animate` animation on it. The element is captured for you, so no `@ref` is needed. Import the namespace with `@using BlazorMotion.Components`.
+
+```razor
+@using BlazorMotion.Components
+
+<Motion Tag="section" class="card" Animate="_enter" OnComplete="HandleEntered">
+    <h2>Hello</h2>
+</Motion>
+
+@code {
+    private readonly MotionAnimation _enter = new MotionBuilder()
+        .From(opacity: 0, y: 20)
+        .To(opacity: 1, y: 0)
+        .Build();
+
+    private void HandleEntered()
+    {
+        // The enter animation finished without being cancelled.
+    }
+}
+```
+
+- `Tag` is the element to render (default `div`). Any other attributes are added to that element.
+- `Animate` starts when the component first renders. Passing a different `MotionAnimation` instance cancels the running animation and starts the new one. Re-rendering with the same instance does nothing.
+- `Initial` is played once before the first `Animate`, with zero duration, delay and repeat, so the element starts in that state. It does not raise `OnComplete`.
+- `OnComplete` is raised when the `Animate` animation finishes. Animations that are cancelled by a new `Animate` or by disposing the component do not raise it.
+- Disposing the component cancels the running animation.
+- `Exit` is not available yet.
 
 ## Setup and hosting models
 
