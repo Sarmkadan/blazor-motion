@@ -31,6 +31,14 @@ jobs:
       - name: Test
         run: dotnet test --no-build -c Release --logger "trx;LogFileName=test-results.trx"
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: JS tests
+        run: node --test "tests/js/**/*.test.mjs"
+
       - name: Pack
         run: dotnet pack src/blazor-motion/blazor-motion.csproj --no-build -c Release -o artifacts
 

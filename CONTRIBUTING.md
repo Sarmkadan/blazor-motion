@@ -25,6 +25,7 @@ Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
 
 - Unit tests live in `tests/blazor-motion.Tests` (xUnit).
 - Anything touching JS interop gets a test with a fake `IJSRuntime`.
+- The Web Animations adapter (`src/blazor-motion/wwwroot/blazor-motion.js`) is tested with Node's built-in runner, no npm packages: `node --test "tests/js/**/*.test.mjs"` (Node 22+; quote the glob).
 - Bug fix -> regression test in the same PR.
 
 ## Reporting bugs
